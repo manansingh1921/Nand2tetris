@@ -1,0 +1,45 @@
+// Hack CPU (Nand2Tetris Project 5 interface)
+CHIP CPU {
+    IN  inM[16], instruction[16], reset;
+    OUT outM[16], writeM, addressM[15], pc[15];
+
+    PARTS:
+    // A-instruction loads instruction value; C-instruction may load ALU result.
+    Mux16(a=instruction, b=aluOut, sel=instruction[15], out=aIn);
+
+    // A register load: all A-instructions, or C-instructions with dest=A.
+    Not(in=instruction[15], out=isAInstruction);
+    And(a=instruction[15], b=instruction[5], out=cLoadA);
+    Or(a=isAInstruction, b=cLoadA, out=loadA);
+
+    // D register and memory write controls.
+    And(a=instruction[15], b=instruction[4], out=loadD);
+    And(a=instruction[15], b=instruction[3], out=writeM);
+
+    ARegister(in=aIn, load=loadA, out=aOut, out[0..14]=addressM);
+    DRegister(in=aluOut, load=loadD, out=dOut);
+
+    // Select A or M as the ALU y input.
+    Mux16(a=aOut, b=inM, sel=instruction[12], out=yIn);
+
+    ALU(
+        x=dOut, y=yIn,
+        zx=instruction[11], nx=instruction[10],
+        zy=instruction[9],  ny=instruction[8],
+        f=instruction[7],   no=instruction[6],
+        out=aluOut, out=outM, zr=zr, ng=ng
+    );
+
+    // Jump condition: j1=JGT, j2=JEQ, j3=JLT.
+    Not(in=zr, out=notZr);
+    Not(in=ng, out=notNg);
+    And(a=notNg, b=notZr, out=isPositive);
+    And(a=instruction[0], b=isPositive, out=jumpGT);
+    And(a=instruction[1], b=zr, out=jumpEQ);
+    And(a=instruction[2], b=ng, out=jumpLT);
+    Or(a=jumpGT, b=jumpEQ, out=jumpGEpart);
+    Or(a=jumpGEpart, b=jumpLT, out=jumpCondition);
+    And(a=instruction[15], b=jumpCondition, out=loadPC);
+
+    PC(in=aOut, load=loadPC, inc=true, reset=reset, out[0..14]=pc);
+}
